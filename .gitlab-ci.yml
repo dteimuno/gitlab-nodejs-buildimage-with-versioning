@@ -1,11 +1,41 @@
 stages:
+  - increment_version
   - test
   - build
   - deploy
 
-test_npm:
-  stage: test
+increment_version: #1
+  stage: increment_version
   image: node:24-alpine
+  before_script:
+    - cd app/
+    - apk add --no-cache git jq
+    - git config --global user.name "Dennis Tei-Muno"
+    - git config --global user.email "${EMAIL}"
+    - git branch
+    - git config --list    
+  script:
+    - npm version minor —no-git-tag-version
+  after_script:
+    - git remote set-url origin https://${GITLAB_USERNAME}:${GITLAB_PASSWORD}@gitlab.com/munodennis/jenkins-exercises.git  
+    - git add .
+    - git commit -m "ci version increment"
+    - git push origin HEAD:master  
+    - NEW_VERSION=$(jq -r .version package.json)
+    - echo "VERSION=$NEW_VERSION" | tee version.env
+  when: on_success
+  artifacts:
+    reports:
+      dotenv: version.env
+    paths:
+      - app/
+    expire_in: "30 days"
+
+test:
+  image: node:24-alpine
+  needs:
+    - increment_version
+  stage: test
   script:
     - cd app/
     - npm install
@@ -13,28 +43,22 @@ test_npm:
   artifacts:
     paths:
       - app/
+    untracked: false
+    when: on_success
+    access: all
     expire_in: "30 days"
 
-build_artifact:
-  image: node:24-alpine
-  needs:
-    - test_npm
-  stage: build
-  script:
-    - cd app/
-    - npm install
-  artifacts:
-    paths:
-      - app/
-    expire_in: "30 days"
 
-build_and_docker_image:
+
+build_docker_image:
   stage: build
   needs:
-    - build_artifact
+    - test
   image: docker:28
   services:
     - docker:28-dind
   script:
     - echo "${DOCKER_PASSWORD}" | docker login -u $DOCKER_USER --password-stdin  
-    - docker build -t $DOCKER_IMAGE .
+    - docker build -t $DOCKER_IMAGE:$VERSION .
+    - docker push $DOCKER_IMAGE
+
