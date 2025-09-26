@@ -61,9 +61,9 @@ test:
 build_docker_image:
   stage: build
   needs: ["test"]
-  image: docker:27
+  image: docker:28
   services:
-    - docker:27-dind
+    - docker:28-dind
   before_script:
     - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USER" --password-stdin 
   script:
