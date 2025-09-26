@@ -15,17 +15,18 @@ increment_version: #1
   image: node:24-alpine
   before_script:
     - apk add --no-cache git jq
-    - git config --global user.name "Dennis Tei-Muno"
-    - git config --global user.email "${EMAIL}"
-    - git branch
-    - git config --list    
+ 
   script:
     - cd app/
     - npm install
     - npm version minor -—no-git-tag-version
     - NEW_VERSION=$(jq -r .version package.json)
-    - echo "VERSION=$NEW_VERSION" | tee version.env
-    - git remote set-url origin https://${GITLAB_USERNAME}:${GITLAB_PASSWORD}@gitlab.com/munodennis/jenkins-exercises.git  
+    - git config --global user.name "Dennis Tei-Muno"
+    - git config --global user.email "${EMAIL}"
+    - git branch
+    - git config --list   
+    - echo "VERSION=$NEW_VERSION" | tee $CI_PROJECT_DIR/version.env
+    - git remote set-url origin https://oauth2:${CI_PUSH_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git  
     - git add .
     - git commit -m "ci version increment"
     - git push origin HEAD:master  
@@ -63,5 +64,5 @@ build_docker_image:
   script:
     - echo "${DOCKER_PASSWORD}" | docker login -u $DOCKER_USER --password-stdin  
     - docker build -t $DOCKER_IMAGE:$VERSION .
-    - docker push $DOCKER_IMAGE
+    - docker push $DOCKER_IMAGE:$VERSION
 
