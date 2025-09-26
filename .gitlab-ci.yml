@@ -17,6 +17,8 @@ test_npm:
 
 build_artifact:
   image: node:24-alpine
+  needs:
+    - test_npm
   stage: build
   script:
     - cd app/
