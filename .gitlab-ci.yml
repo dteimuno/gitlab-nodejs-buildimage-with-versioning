@@ -4,6 +4,7 @@ stages:
   - build
   - deploy
 
+# Global variables
 variables:
   GIT_DEPTH: "0"
   DOCKER_HOST: "tcp://docker:2375"
