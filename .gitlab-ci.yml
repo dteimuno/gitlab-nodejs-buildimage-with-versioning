@@ -60,7 +60,7 @@ test:
 # 3) Build & push Docker image with both :$VERSION and :latest
 build_docker_image:
   stage: build
-  needs: ["test"]
+  needs: ["increment_version", "test"]
   image: docker:28
   services:
     - docker:28-dind
