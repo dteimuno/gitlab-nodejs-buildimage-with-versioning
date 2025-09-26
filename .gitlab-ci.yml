@@ -4,31 +4,34 @@ stages:
   - build
   - deploy
 
+variables:
+  GIT_DEPTH: "0"
+  DOCKER_HOST: "tcp://docker:2375"
+  DOCKER_TLS_CERTDIR: ""
+
+
 increment_version: #1
   stage: increment_version
   image: node:24-alpine
   before_script:
-    - cd app/
     - apk add --no-cache git jq
     - git config --global user.name "Dennis Tei-Muno"
     - git config --global user.email "${EMAIL}"
     - git branch
     - git config --list    
   script:
-    - npm version minor —no-git-tag-version
-  after_script:
+    - cd app/
+    - npm install
+    - npm version minor -—no-git-tag-version
+    - NEW_VERSION=$(jq -r .version package.json)
+    - echo "VERSION=$NEW_VERSION" | tee version.env
     - git remote set-url origin https://${GITLAB_USERNAME}:${GITLAB_PASSWORD}@gitlab.com/munodennis/jenkins-exercises.git  
     - git add .
     - git commit -m "ci version increment"
     - git push origin HEAD:master  
-    - NEW_VERSION=$(jq -r .version package.json)
-    - echo "VERSION=$NEW_VERSION" | tee version.env
-  when: on_success
   artifacts:
     reports:
       dotenv: version.env
-    paths:
-      - app/
     expire_in: "30 days"
 
 test:
