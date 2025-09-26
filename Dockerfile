@@ -1,7 +1,7 @@
 FROM node:24-alpine
-RUN mkdir -p /app && groupadd -r appuser && useradd -r -g appuser appuser && chown -R appuser:appuser /app
+RUN mkdir -p app/ && groupadd appgroup && useradd appuser && chown -R appuser:appgroup app/
 USER appuser
-WORKDIR /app
+WORKDIR app/
 COPY ./app/* .
 RUN npm install
 EXPOSE 3000
