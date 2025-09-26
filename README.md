@@ -1,7 +1,3 @@
-Here you go—drop this in your repo as `README.md`:
-
----
-
 # Jenkins Exercises — Node.js + Docker + GitLab CI/CD
 
 A simple Node.js app packaged as a Docker image and delivered via a **GitLab CI/CD** pipeline that:
