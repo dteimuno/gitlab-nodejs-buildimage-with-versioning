@@ -67,8 +67,8 @@ build_docker_image:
     - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USER" --password-stdin 
   script:
     # Dockerfile is at repo root; it should COPY ./app into image (see Dockerfile note below)
-    - docker build -t "$DOCKER_IMAGE:$VERSION" -t "$IMAGE_REPO:latest" .
-    - docker push "$IMAGE_REPO:$VERSION"
+    - docker build -t "$DOCKER_IMAGE:$VERSION" -t .
+    - docker push "$DOCKER_IMAGE:$VERSION"
 
 # 4) Manual deploy (SSH into droplet and run the new image)
 .deploy_to_server:
