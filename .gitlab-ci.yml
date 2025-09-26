@@ -8,61 +8,96 @@ variables:
   GIT_DEPTH: "0"
   DOCKER_HOST: "tcp://docker:2375"
   DOCKER_TLS_CERTDIR: ""
+  IMAGE_REPO: "$CI_REGISTRY_IMAGE"           # GitLab Container Registry by default
 
-
-increment_version: #1
+# 1) Increment version & push commit back
+increment_version:
   stage: increment_version
   image: node:24-alpine
   before_script:
     - apk add --no-cache git jq
- 
+    - git config user.name "Dennis Tei-Muno"
+    - git config user.email "${EMAIL}"
+    # Switch remote to token auth (create CI variable CI_PUSH_TOKEN with write_repository)
+    - >
+      git remote set-url origin
+      https://oauth2:${CI_PUSH_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git
+    - git fetch --all
+    - git checkout "$CI_COMMIT_REF_NAME"
   script:
     - cd app/
-    - npm install
-    - npm version minor -—no-git-tag-version
+    - npm ci
+    - npm version minor --no-git-tag-version
     - NEW_VERSION=$(jq -r .version package.json)
-    - git config --global user.name "Dennis Tei-Muno"
-    - git config --global user.email "${EMAIL}"
-    - git branch
-    - git config --list   
-    - echo "VERSION=$NEW_VERSION" | tee $CI_PROJECT_DIR/version.env
-    - git remote set-url origin https://oauth2:${CI_PUSH_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git  
-    - git add .
-    - git commit -m "ci version increment"
-    - git push origin HEAD:master  
+    # write dotenv at repo root so artifacts can always find it
+    - echo "VERSION=${NEW_VERSION}" | tee "$CI_PROJECT_DIR/version.env"
+    - git add package.json package-lock.json || true
+    - git commit -m "bump version to ${NEW_VERSION} [skip ci]" || echo "No changes to commit"
+    - git push origin HEAD:"$CI_COMMIT_REF_NAME"
   artifacts:
     reports:
       dotenv: version.env
-    expire_in: "30 days"
+    expire_in: 30 days
+  rules:
+    - if: $CI_COMMIT_BRANCH
 
+# 2) Test (uses updated package.json from previous job)
 test:
-  image: node:24-alpine
-  needs:
-    - increment_version
   stage: test
+  image: node:24-alpine
+  needs: ["increment_version"]
   script:
     - cd app/
-    - npm install
-    - npm run test
+    - npm ci
+    - npm test
   artifacts:
+    when: always
     paths:
-      - app/
-    untracked: false
-    when: on_success
-    access: all
-    expire_in: "30 days"
+      - app/coverage/
+    expire_in: 7 days
 
-
-
+# 3) Build & push Docker image with both :$VERSION and :latest
 build_docker_image:
   stage: build
-  needs:
-    - test
+  needs: ["test"]
   image: docker:28
   services:
     - docker:28-dind
+  before_script:
+    - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USER" --password-stdin 
   script:
-    - echo "${DOCKER_PASSWORD}" | docker login -u $DOCKER_USER --password-stdin  
-    - docker build -t $DOCKER_IMAGE:$VERSION .
-    - docker push $DOCKER_IMAGE:$VERSION
+    # Dockerfile is at repo root; it should COPY ./app into image (see Dockerfile note below)
+    - docker build -t "$DOCKER_IMAGE:$VERSION" -t "$IMAGE_REPO:latest" .
+    - docker push "$IMAGE_REPO:$VERSION"
 
+# 4) Manual deploy (SSH into droplet and run the new image)
+.deploy_to_server:
+  stage: deploy
+  needs: ["build_docker_image"]
+  when: manual
+  image: alpine:3.20
+  variables:
+    DROPLET_HOST: "YOUR_DROPLET_IP"
+    DROPLET_USER: "root"      # or ubuntu
+    SSH_PRIVATE_KEY: ""       # add as masked CI var
+    CONTAINER_NAME: "my-node-app"
+    APP_PORT: "3000"
+  before_script:
+    - apk add --no-cache openssh-client docker-cli
+    - mkdir -p ~/.ssh
+    - printf "Host *\n\tStrictHostKeyChecking no\n" > ~/.ssh/config
+    - eval $(ssh-agent -s)
+    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+  script:
+    - |
+      ssh ${DROPLET_USER}@${DROPLET_HOST} <<'EOSSH'
+      set -e
+      echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+      docker pull "$CI_REGISTRY_IMAGE:$VERSION"
+      docker rm -f "$CONTAINER_NAME" 2>/dev/null || true
+      docker run -d --name "$CONTAINER_NAME" -p 80:"$APP_PORT" --restart unless-stopped "$CI_REGISTRY_IMAGE:$VERSION"
+      docker ps --filter "name=$CONTAINER_NAME"
+      EOSSH
+  environment:
+    name: production
+    url: http://$DROPLET_HOST
