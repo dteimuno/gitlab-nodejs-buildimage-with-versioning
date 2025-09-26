@@ -1,4 +1,4 @@
-# Jenkins Exercises — Node.js + Docker + GitLab CI/CD
+# GitLab CI/CD Project — Node.js + Docker + GitLab CI/CD 
 
 A simple Node.js app packaged as a Docker image and delivered via a **GitLab CI/CD** pipeline that:
 
